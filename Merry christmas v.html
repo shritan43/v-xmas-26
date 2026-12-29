@@ -1,0 +1,964 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>vaishnavi_xmas.py — 3D ASCII Christmas Tree</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        html, body {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #05070a;
+            color: #c9d1d9;
+            font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        #asciiCanvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* Custom subtle dark scrollbar for the code pane */
+        #codeScroll::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        #codeScroll::-webkit-scrollbar-track {
+            background: #070a0f;
+        }
+        #codeScroll::-webkit-scrollbar-thumb {
+            background: #1f2937;
+            border-radius: 3px;
+        }
+
+        /* Glowing red block cursor in the code editor */
+        .block-cursor {
+            display: inline-block;
+            width: 0.6em;
+            height: 1.15em;
+            background-color: #ff4d5a;
+            box-shadow: 0 0 10px rgba(255, 77, 90, 0.85), 0 0 4px rgba(255, 77, 90, 0.9);
+            vertical-align: text-bottom;
+            margin-left: 1px;
+            animation: cursorBlink 0.85s steps(2, start) infinite;
+        }
+
+        @keyframes cursorBlink {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.25; }
+        }
+
+        /* Syntax highlighting tokens */
+        .tok-kw { color: #ff7b72; }
+        .tok-fn { color: #d2a8ff; }
+        .tok-str { color: #a5d6ff; }
+        .tok-num { color: #79c0ff; }
+        .tok-cm { color: #6e7681; font-style: italic; }
+        .tok-op { color: #ff7b72; }
+        .tok-var { color: #ffa657; }
+        .tok-cls { color: #f2cc60; }
+
+        /* Smooth collapsible code pane */
+        #codePane {
+            transition: height 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease;
+        }
+        #codePane.collapsed {
+            height: 0 !important;
+            opacity: 0;
+            border-top-width: 0;
+            overflow: hidden;
+        }
+    </style>
+</head>
+<body class="flex flex-col h-screen w-screen bg-[#05070a] overflow-hidden">
+
+    <!-- 1. UPPER VIEWPORT: 3D ASCII CANVAS -->
+    <main id="viewportContainer" class="relative flex-1 min-h-0 w-full bg-[#05070a] overflow-hidden">
+        <canvas id="asciiCanvas"></canvas>
+
+        <!-- Top-Right Live Elapsed Timer HUD -->
+        <div class="pointer-events-none absolute top-3 right-3 sm:top-4 sm:right-5 z-10 px-2.5 py-1 rounded bg-[#05070a]/75 border border-red-500/25 backdrop-blur-sm">
+            <span id="hudTimer" class="text-xs sm:text-sm font-semibold tracking-wider text-[#ff5a5f] drop-shadow-[0_0_8px_rgba(255,90,95,0.55)]">
+                t 0.00s
+            </span>
+        </div>
+
+        <!-- Subtle Top-Left Terminal Badge -->
+        <div class="pointer-events-none absolute top-3 left-3 sm:top-4 sm:left-5 z-10 flex items-center gap-2 text-[11px] sm:text-xs text-slate-400/80">
+            <span class="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399] animate-pulse"></span>
+            <span class="hidden sm:inline">TTY0 · 3D-ASCII-ENGINE</span>
+        </div>
+    </main>
+
+    <!-- 2. MIDDLE STATUS STRIP -->
+    <section aria-label="Terminal Status Bar"
+        class="shrink-0 w-full bg-[#0b1017] border-y border-slate-800/90 px-3 sm:px-4 py-1.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 text-[11px] sm:text-xs">
+
+        <!-- Live Telemetry Stats -->
+        <div class="flex flex-wrap items-center gap-x-3 sm:gap-x-4 gap-y-1 text-slate-300">
+            <span class="font-bold text-amber-300 tracking-wide">VAISHNAVI · 2026</span>
+            <span class="text-slate-600 hidden sm:inline">|</span>
+            <span>rotation <span id="statRot" class="text-sky-300 tabular-nums">000.00°</span></span>
+            <span>lights: <span id="statLights" class="text-emerald-300 tabular-nums">0</span></span>
+            <span>letters: <span id="statLetters" class="text-purple-300 tabular-nums">0</span></span>
+            <span class="hidden md:inline-flex items-center gap-1.5 text-emerald-400">
+                <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+                <span id="statFps">running · 60 fps</span>
+            </span>
+        </div>
+
+        <!-- Minimal Interactive Controls -->
+        <div class="flex items-center gap-1.5 sm:gap-2">
+            <button id="btnReplay" type="button"
+                class="px-2.5 py-1 rounded bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-slate-700/80 transition-colors cursor-pointer active:scale-95">
+                ↻ Replay Build
+            </button>
+            <button id="btnToggleCode" type="button"
+                class="px-2.5 py-1 rounded bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-slate-700/80 transition-colors cursor-pointer active:scale-95">
+                &lt;/&gt; Code
+            </button>
+            <button id="btnMusic" type="button"
+                class="px-2.5 py-1 rounded bg-slate-800/90 hover:bg-slate-700 text-amber-200 border border-slate-700/80 transition-colors cursor-pointer active:scale-95">
+                ♪ Music: Off
+            </button>
+        </div>
+    </section>
+
+    <!-- 3. BOTTOM COLLAPSIBLE CODE-EDITOR PANE -->
+    <section id="codePane" aria-label="Live Code Editor"
+        class="shrink-0 w-full h-[28vh] min-h-[155px] max-h-[280px] bg-[#070a0f] flex flex-col">
+
+        <!-- Editor Tab Header -->
+        <div class="shrink-0 flex items-center justify-between px-3 sm:px-4 py-1 bg-[#0d121a] border-b border-slate-800/80 text-[11px] text-slate-400">
+            <div class="flex items-center gap-2">
+                <span class="flex gap-1.5 mr-1">
+                    <span class="w-2.5 h-2.5 rounded-full bg-[#ff5f56]/80"></span>
+                    <span class="w-2.5 h-2.5 rounded-full bg-[#ffbd2e]/80"></span>
+                    <span class="w-2.5 h-2.5 rounded-full bg-[#27c93f]/80"></span>
+                </span>
+                <span class="text-slate-200 font-medium">vaishnavi_xmas.py</span>
+                <span class="text-slate-500 hidden sm:inline">— Python 3.12 · UTF-8</span>
+            </div>
+            <span id="codeStatus" class="text-[10px] sm:text-[11px] text-emerald-400/90">building tree...</span>
+        </div>
+
+        <!-- Scrollable Syntax-Highlighted Code Area -->
+        <div id="codeScroll" class="flex-1 overflow-y-auto px-3 sm:px-4 py-2 text-[11px] sm:text-xs leading-relaxed">
+            <pre id="codeOutput" class="whitespace-pre font-mono"></pre>
+        </div>
+    </section>
+
+    <script>
+        (function () {
+            'use strict';
+
+            // =========================================================================
+            // 1. DOM REFERENCES & CANVAS GRID STATE
+            // =========================================================================
+            const canvas = document.getElementById('asciiCanvas');
+            const ctx = canvas.getContext('2d', { alpha: false });
+            const viewportEl = document.getElementById('viewportContainer');
+
+            const hudTimer = document.getElementById('hudTimer');
+            const statRot = document.getElementById('statRot');
+            const statLights = document.getElementById('statLights');
+            const statLetters = document.getElementById('statLetters');
+            const statFps = document.getElementById('statFps');
+            const codePane = document.getElementById('codePane');
+            const codeScroll = document.getElementById('codeScroll');
+            const codeOutput = document.getElementById('codeOutput');
+            const codeStatus = document.getElementById('codeStatus');
+
+            let width = 0;
+            let height = 0;
+            let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+            // ASCII Grid Metrics
+            let fontSize = 12;
+            let cellW = 7.4;
+            let cellH = 12.6;
+            let cols = 100;
+            let rows = 40;
+
+            // Frame buffers for z-buffered ASCII rendering
+            let charBuf = [];
+            let colorBuf = [];
+            let zBuf = new Float32Array(0);
+
+            // Animation & Build State
+            const BUILD_DURATION = 9.0; // seconds for bottom-to-top build
+            let startTime = performance.now();
+            let elapsedSec = 0;
+            let rotationY = 0;
+            let lastFrameTime = performance.now();
+            let fpsSmoothed = 60;
+            let activeLightsCount = 0;
+
+            // =========================================================================
+            // 2. PYTHON CODE SOURCE FOR THE LIVE TYPING EDITOR PANE
+            // =========================================================================
+            const PYTHON_LINES = [
+                '# 3D Rotating ASCII Christmas Tree for Vaishnavi (2026)',
+                'import math, time, random',
+                'from ascii_engine import Canvas3D, ZBuffer, SantaSky',
+                '',
+                'RECIPIENT = "VAISHNAVI"',
+                'SHADE_RAMP = " .:-=+*#%@"',
+                '',
+                'def build_snowy_ground(cloud, radius=1.95):',
+                '    for r in range(4, 24):',
+                '        for a in range(0, 360, 9):',
+                '            cloud.add_point(r*cos(a), -1.75, r*sin(a), color="#dbeafe")',
+                '',
+                'def build_pine_tiers(cloud, tiers=5):',
+                '    # Trunk & lush layered pine branches with snow-capped tips',
+                '    cloud.add_cylinder(y0=-1.75, y1=-1.15, r=0.24, color="#8d5b4c")',
+                '    for tier in range(tiers):',
+                '        y_base = -1.20 + tier * 0.52',
+                '        cloud.add_cone_tier(y_base, radius=1.55 - tier*0.24, snow_tips=True)',
+                '',
+                'def decorate_tree(cloud):',
+                '    cloud.add_spiral_garland(turns=4.5, color="#ffd166")',
+                '    cloud.add_ornaments(palette=["#ff4d6d", "#ffd166", "#38bdf8"])',
+                '    cloud.add_gift_boxes(base_y=-1.72, ribbons=True)',
+                '    cloud.add_fairy_lights(count=140, twinkle=True)',
+                '    cloud.add_topper_star(y=1.88, glow="#ffe066")',
+                '',
+                'def render_loop():',
+                '    sky = SantaSky(banner=f"★ MERRY CHRISTMAS {RECIPIENT} ★")',
+                '    while True:',
+                '        sky.fly_left_to_right(rudolph_glow=True, stardust=True)',
+                '        Canvas3D.project_and_shade(cloud, rot_y=time.now()*0.55)',
+                '        # Wishing you warmth, joy & magic, Vaishnavi!'
+            ];
+
+            const FULL_CODE_TEXT = PYTHON_LINES.join('\n');
+            let lastTypedChars = -1;
+
+            /**
+             * Lightweight Python syntax highlighter for the live code pane.
+             */
+            function highlightPythonLine(line) {
+                // Escape HTML first
+                let s = line
+                    .replace(/&/g, '&amp;')
+                    .replace(/</g, '&lt;')
+                    .replace(/>/g, '&gt;');
+
+                // Comments
+                const cmIdx = s.indexOf('#');
+                let commentPart = '';
+                if (cmIdx !== -1) {
+                    commentPart = `<span class="tok-cm">${s.slice(cmIdx)}</span>`;
+                    s = s.slice(0, cmIdx);
+                }
+
+                // Strings
+                s = s.replace(/(f?"[^"]*")/g, '<span class="tok-str">$1</span>');
+                // Keywords
+                s = s.replace(/\b(import|from|def|for|in|while|True|False|return)\b/g, '<span class="tok-kw">$1</span>');
+                // Numbers
+                s = s.replace(/\b(\d+(?:\.\d+)?)\b/g, '<span class="tok-num">$1</span>');
+                // Function names after def
+                s = s.replace(/(<span class="tok-kw">def<\/span>\s+)([a-zA-Z_]\w*)/g, '$1<span class="tok-fn">$2</span>');
+                // Constants / Classes
+                s = s.replace(/\b(RECIPIENT|SHADE_RAMP|Canvas3D|ZBuffer|SantaSky)\b/g, '<span class="tok-cls">$1</span>');
+
+                return s + commentPart;
+            }
+
+            /**
+             * Updates the live-typing code editor in sync with the tree build progress.
+             */
+            function updateCodeEditor(progress) {
+                const targetChars = Math.min(FULL_CODE_TEXT.length, Math.floor(progress * FULL_CODE_TEXT.length));
+                if (targetChars === lastTypedChars) return;
+                lastTypedChars = targetChars;
+
+                const visibleText = FULL_CODE_TEXT.slice(0, targetChars);
+                const lines = visibleText.split('\n');
+                let html = '';
+
+                for (let i = 0; i < lines.length; i++) {
+                    const lineNum = String(i + 1).padStart(2, ' ');
+                    const isLast = i === lines.length - 1;
+                    const highlighted = highlightPythonLine(lines[i]);
+                    html += `<span class="text-slate-600 select-none mr-3">${lineNum}</span>${highlighted}${isLast ? '<span class="block-cursor"></span>' : ''}\n`;
+                }
+
+                codeOutput.innerHTML = html;
+                codeScroll.scrollTop = codeScroll.scrollHeight;
+
+                if (progress >= 1) {
+                    codeStatus.textContent = 'running · tree complete ✓';
+                } else {
+                    codeStatus.textContent = `building tree... ${Math.floor(progress * 100)}%`;
+                }
+            }
+
+            // =========================================================================
+            // 3. BACKGROUND SKY: STARS, SNOW & SANTA CLAUS WITH WAVING BANNER
+            // =========================================================================
+            let skyStars = [];
+            let skySnow = [];
+            let stardust = [];
+
+            // Santa + Reindeer facing RIGHT (ASCII Art)
+            const SANTA_SPRITE = [
+                '                                 _   _   ',
+                '       .---.                    ( )_( )  ',
+                '     _/_o_o_\\_    __           =( * * )= ',
+                '    |  SANTA  |__/  \\___  _____/  \\_o/   ',
+                '    \\_________/  \\______\\/      \\ / \\    ',
+                '     `=======`    `====`         ^   ^   '
+            ];
+
+            const BANNER_TEXT = ' ★ MERRY CHRISTMAS VAISHNAVI ★ ';
+
+            function initSkyEntities() {
+                skyStars = [];
+                skySnow = [];
+                stardust = [];
+
+                const starCount = Math.floor((cols * rows) / 55);
+                for (let i = 0; i < starCount; i++) {
+                    skyStars.push({
+                        x: Math.floor(Math.random() * cols),
+                        y: Math.floor(Math.random() * (rows * 0.78)),
+                        phase: Math.random() * Math.PI * 2,
+                        speed: 1.5 + Math.random() * 2.5,
+                        ch: Math.random() < 0.15 ? '+' : (Math.random() < 0.45 ? '*' : '.')
+                    });
+                }
+
+                const snowCount = Math.floor((cols * rows) / 85);
+                for (let i = 0; i < snowCount; i++) {
+                    skySnow.push({
+                        x: Math.random() * cols,
+                        y: Math.random() * rows,
+                        vy: 2.2 + Math.random() * 3.8,
+                        vx: (Math.random() - 0.5) * 1.2,
+                        ch: Math.random() < 0.35 ? '*' : '.'
+                    });
+                }
+            }
+
+            /**
+             * Writes a character into the ASCII buffer if it passes the Z-buffer test.
+             */
+            function putCell(x, y, ch, color, depth) {
+                const ix = Math.round(x);
+                const iy = Math.round(y);
+                if (ix < 0 || ix >= cols || iy < 0 || iy >= rows) return;
+                const idx = iy * cols + ix;
+                if (depth > zBuf[idx]) {
+                    zBuf[idx] = depth;
+                    charBuf[idx] = ch;
+                    colorBuf[idx] = color;
+                }
+            }
+
+            /**
+             * Renders the starry night sky, falling snow, and Santa flying left-to-right
+             * behind the 3D tree with his waving "MERRY CHRISTMAS VAISHNAVI" banner.
+             */
+            function renderBackgroundSky(t, dt) {
+                // 1. Twinkling Stars (depth = -1000)
+                for (let i = 0; i < skyStars.length; i++) {
+                    const s = skyStars[i];
+                    const b = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(t * s.speed + s.phase));
+                    const col = b > 0.78 ? '#e2e8f0' : (b > 0.5 ? '#64748b' : '#334155');
+                    putCell(s.x, s.y, s.ch, col, -1000);
+                }
+
+                // 2. Gentle Falling Snow (depth = -900)
+                for (let i = 0; i < skySnow.length; i++) {
+                    const f = skySnow[i];
+                    f.y += f.vy * dt;
+                    f.x += (f.vx + Math.sin(t * 1.2 + i) * 0.8) * dt;
+                    if (f.y >= rows) {
+                        f.y = 0;
+                        f.x = Math.random() * cols;
+                    }
+                    if (f.x < 0) f.x = cols - 1;
+                    if (f.x >= cols) f.x = 0;
+                    putCell(f.x, f.y, f.ch, '#94a3b8', -900);
+                }
+
+                // 3. Santa Claus + Reindeer + Tow Rope + Waving Banner (depth = -500)
+                // Total assembly width: banner (~33) + rope (5) + santa sprite (41) = ~79 cols
+                const bannerInnerLen = BANNER_TEXT.length;
+                const bannerW = bannerInnerLen + 2;
+                const ropeLen = 5;
+                const santaW = SANTA_SPRITE[0].length;
+                const totalW = bannerW + ropeLen + santaW;
+
+                const speedColsPerSec = Math.max(9, cols * 0.11);
+                const cycleSpan = cols + totalW + 16;
+                const headX = ((t * speedColsPerSec) % cycleSpan) - 8;
+
+                // Base Y in upper-middle sky with gentle sine wave
+                const baseY = Math.max(4, Math.floor(rows * 0.22));
+                const santaLeftX = headX - santaW;
+                const ropeLeftX = santaLeftX - ropeLen;
+                const bannerLeftX = ropeLeftX - bannerW;
+
+                // Spawn sparkling stardust behind the banner
+                if (Math.random() < 0.75) {
+                    const tailWave = Math.sin(t * 3.2 + bannerLeftX * 0.14) * 1.1;
+                    stardust.push({
+                        x: bannerLeftX - 1 - Math.random() * 2,
+                        y: baseY + 2 + tailWave + (Math.random() - 0.5) * 2.2,
+                        life: 1.0,
+                        ch: Math.random() < 0.5 ? '*' : (Math.random() < 0.5 ? '+' : '.')
+                    });
+                }
+
+                // Update & draw stardust trail
+                for (let i = stardust.length - 1; i >= 0; i--) {
+                    const p = stardust[i];
+                    p.life -= dt * 1.3;
+                    p.x -= dt * 1.8;
+                    if (p.life <= 0) {
+                        stardust.splice(i, 1);
+                        continue;
+                    }
+                    const col = p.life > 0.6 ? '#fde047' : (p.life > 0.3 ? '#f59e0b' : '#78350f');
+                    putCell(p.x, p.y, p.ch, col, -520);
+                }
+
+                // Draw Waving Banner: ★ MERRY CHRISTMAS VAISHNAVI ★
+                const topBorder = '╭' + '─'.repeat(bannerInnerLen) + '╮';
+                const midLine   = '│' + BANNER_TEXT + '│';
+                const botBorder = '╰' + '─'.repeat(bannerInnerLen) + '╯';
+
+                for (let c = 0; c < bannerW; c++) {
+                    const gx = bannerLeftX + c;
+                    if (gx < 0 || gx >= cols) continue;
+                    // Gentle wave across the banner
+                    const waveY = Math.round(Math.sin(t * 3.5 + c * 0.22) * 0.85);
+                    const y0 = baseY + 1 + waveY;
+
+                    putCell(gx, y0, topBorder[c], '#fbbf24', -500);
+                    putCell(gx, y0 + 2, botBorder[c], '#fbbf24', -500);
+
+                    const ch = midLine[c];
+                    let textCol = '#fffbeb'; // crisp bright white/cream for readability
+                    if (ch === '│') textCol = '#fbbf24';
+                    else if (ch === '★') textCol = '#ff4d5a';
+                    else if (c >= 19 && c <= 28) textCol = '#fde047'; // highlight VAISHNAVI in bright gold
+                    putCell(gx, y0 + 1, ch, textCol, -500);
+                }
+
+                // Draw ASCII Tow Rope connecting banner to sleigh
+                for (let r = 0; r < ropeLen; r++) {
+                    const gx = ropeLeftX + r;
+                    const waveY = Math.round(Math.sin(t * 3.5 + (bannerW + r) * 0.22) * 0.7);
+                    putCell(gx, baseY + 2 + waveY, r % 2 === 0 ? '~' : '-', '#f59e0b', -500);
+                }
+
+                // Draw Santa & Reindeer Sprite
+                const santaWaveY = Math.round(Math.sin(t * 2.8) * 1.0);
+                for (let row = 0; row < SANTA_SPRITE.length; row++) {
+                    const line = SANTA_SPRITE[row];
+                    for (let col = 0; col < line.length; col++) {
+                        const ch = line[col];
+                        if (ch === ' ') continue;
+                        const gx = santaLeftX + col;
+                        const gy = baseY + row + santaWaveY;
+
+                        let color = '#e2e8f0';
+                        // Rudolph's glowing red nose!
+                        if (row === 3 && col === 37) {
+                            color = (Math.sin(t * 10) > -0.2) ? '#ff2a2a' : '#ff8080';
+                        } else if (col < 18) {
+                            // Santa & sleigh in festive red/gold
+                            color = (row === 5 || ch === '=') ? '#fbbf24' : '#ff4d5a';
+                            if (row === 3 && col >= 7 && col <= 11) color = '#ffffff'; // "SANTA" label
+                        } else if (col >= 18 && col < 29) {
+                            // Reins / harness
+                            color = '#fcd34d';
+                        } else {
+                            // Reindeer in warm tan/brown
+                            color = '#d97706';
+                        }
+                        putCell(gx, gy, ch, color, -500);
+                    }
+                }
+            }
+
+            // =========================================================================
+            // 4. 3D CHRISTMAS TREE POINT CLOUD GENERATION
+            // =========================================================================
+            // Coordinate system: y goes from -1.80 (ground) up to +1.95 (star top)
+            const Y_MIN = -1.82;
+            const Y_MAX = 1.98;
+            let treePoints = [];
+
+            const SHADE_RAMP = ' .:-=+*#%@';
+
+            function buildTreePointCloud() {
+                treePoints = [];
+
+                // Helper to add a 3D point
+                function addPt(x, y, z, nx, ny, nz, type, color, extra = null) {
+                    treePoints.push({ x, y, z, nx, ny, nz, type, color, extra });
+                }
+
+                // 1. Snowy Circular Ground Plane (y = -1.75)
+                const groundRings = 16;
+                for (let rIdx = 1; rIdx <= groundRings; rIdx++) {
+                    const r = (rIdx / groundRings) * 1.95;
+                    const steps = Math.max(12, Math.floor(r * 28));
+                    for (let i = 0; i < steps; i++) {
+                        const a = (i / steps) * Math.PI * 2;
+                        const jitter = (Math.sin(rIdx * 7 + i * 3) * 0.03);
+                        addPt(
+                            Math.cos(a) * r,
+                            -1.76 + jitter,
+                            Math.sin(a) * r,
+                            0, 1, 0,
+                            'snow_ground',
+                            rIdx > groundRings - 3 ? '#93c5fd' : '#e2e8f0'
+                        );
+                    }
+                }
+
+                // 2. Tree Trunk (y = -1.75 to -1.10)
+                for (let y = -1.75; y <= -1.10; y += 0.08) {
+                    const r = 0.24;
+                    for (let i = 0; i < 16; i++) {
+                        const a = (i / 16) * Math.PI * 2;
+                        const cx = Math.cos(a), cz = Math.sin(a);
+                        addPt(cx * r, y, cz * r, cx, 0, cz, 'trunk', '#8d5b4c');
+                    }
+                }
+
+                // 3. Layered Conical Pine Tiers (5 lush tiers with snow-capped tips)
+                const tiers = [
+                    { yBot: -1.18, yTop: -0.25, rBot: 1.48, rTop: 0.42 },
+                    { yBot: -0.58, yTop: 0.28,  rBot: 1.24, rTop: 0.34 },
+                    { yBot: -0.02, yTop: 0.78,  rBot: 0.98, rTop: 0.26 },
+                    { yBot: 0.48,  yTop: 1.25,  rBot: 0.72, rTop: 0.18 },
+                    { yBot: 0.96,  yTop: 1.72,  rBot: 0.46, rTop: 0.03 }
+                ];
+
+                tiers.forEach((tier, tIdx) => {
+                    const layers = 11;
+                    for (let l = 0; l <= layers; l++) {
+                        const frac = l / layers;
+                        const y = tier.yBot + frac * (tier.yTop - tier.yBot);
+                        const baseR = tier.rBot + frac * (tier.rTop - tier.rBot);
+                        const circumSteps = Math.max(10, Math.floor(baseR * 34));
+
+                        for (let i = 0; i < circumSteps; i++) {
+                            const a = (i / circumSteps) * Math.PI * 2 + l * 0.25;
+                            // Scalloped pine branch wave
+                            const branchWave = 1 + 0.09 * Math.sin(a * (6 + tIdx));
+                            const r = baseR * branchWave;
+                            const cx = Math.cos(a), cz = Math.sin(a);
+
+                            // Snow-capped tips on bottom outer edge of each tier
+                            const isSnowTip = (l <= 1 && branchWave > 1.02);
+                            const color = isSnowTip
+                                ? '#f1f5f9'
+                                : (frac > 0.6 ? '#22c55e' : (frac > 0.25 ? '#16a34a' : '#15803d'));
+
+                            addPt(cx * r, y, cz * r, cx * 0.85, 0.5, cz * 0.85, isSnowTip ? 'snow_tip' : 'foliage', color);
+                        }
+                    }
+                });
+
+                // 4. Drooping Golden Spiral Garland
+                const garlandSteps = 170;
+                for (let i = 0; i < garlandSteps; i++) {
+                    const frac = i / garlandSteps;
+                    const y = -1.05 + frac * 2.55;
+                    const coneR = (1 - frac) * 1.42 + 0.14;
+                    const a = frac * Math.PI * 2 * 4.5;
+                    const sag = Math.sin(frac * Math.PI * 18) * 0.04;
+                    const cx = Math.cos(a), cz = Math.sin(a);
+                    addPt(cx * coneR, y + sag, cz * coneR, cx, 0.3, cz, 'garland', '#fbbf24');
+                }
+
+                // 5. 3D Spherical Ornaments / Baubles (Red, Gold, Blue)
+                const orbColors = ['#ff4d6d', '#ffd166', '#38bdf8'];
+                const orbCount = 26;
+                for (let o = 0; o < orbCount; o++) {
+                    const frac = 0.06 + (o / orbCount) * 0.82;
+                    const y = -1.05 + frac * 2.52;
+                    const r = ((1 - frac) * 1.38 + 0.14) * 1.03;
+                    const a = o * 2.39996; // Golden angle distribution
+                    const ox = Math.cos(a) * r;
+                    const oz = Math.sin(a) * r;
+                    const col = orbColors[o % orbColors.length];
+
+                    // Mini 3D cluster for each bauble
+                    const rad = 0.085;
+                    addPt(ox, y, oz, Math.cos(a), 0.2, Math.sin(a), 'ornament', col);
+                    addPt(ox + rad * 0.6, y, oz, 1, 0, 0, 'ornament', col);
+                    addPt(ox - rad * 0.6, y, oz, -1, 0, 0, 'ornament', col);
+                    addPt(ox, y + rad * 0.6, oz, 0, 1, 0, 'ornament', col);
+                    addPt(ox, y - rad * 0.6, oz, 0, -1, 0, 'ornament', col);
+                }
+
+                // 6. Twinkling Multicolored Fairy Lights
+                const lightColors = ['#ff4d6d', '#fde047', '#38bdf8', '#4ade80', '#e879f9', '#fb923c'];
+                const lightCount = 115;
+                for (let l = 0; l < lightCount; l++) {
+                    const frac = 0.04 + (l / lightCount) * 0.90;
+                    const y = -1.10 + frac * 2.70;
+                    const r = ((1 - frac) * 1.44 + 0.08) * 1.04;
+                    const a = l * 2.15 + Math.sin(l) * 0.4;
+                    addPt(
+                        Math.cos(a) * r,
+                        y,
+                        Math.sin(a) * r,
+                        Math.cos(a), 0.2, Math.sin(a),
+                        'light',
+                        lightColors[l % lightColors.length],
+                        { phase: Math.random() * Math.PI * 2, speed: 2.5 + Math.random() * 4.0 }
+                    );
+                }
+
+                // 7. Colorful Wrapped Gift Boxes Around the Base
+                const giftSpecs = [
+                    { angle: 0.4,  dist: 0.95, w: 0.36, h: 0.32, box: '#ef4444', rib: '#fde047' },
+                    { angle: 1.7,  dist: 1.05, w: 0.34, h: 0.38, box: '#3b82f6', rib: '#f8fafc' },
+                    { angle: 3.0,  dist: 0.92, w: 0.40, h: 0.30, box: '#a855f7', rib: '#f472b6' },
+                    { angle: 4.3,  dist: 1.02, w: 0.32, h: 0.34, box: '#10b981', rib: '#fbbf24' },
+                    { angle: 5.5,  dist: 0.98, w: 0.36, h: 0.28, box: '#f97316', rib: '#ef4444' }
+                ];
+
+                giftSpecs.forEach(g => {
+                    const gx = Math.cos(g.angle) * g.dist;
+                    const gz = Math.sin(g.angle) * g.dist;
+                    const halfW = g.w / 2;
+                    const steps = 4;
+
+                    for (let ix = 0; ix <= steps; ix++) {
+                        for (let iy = 0; iy <= steps; iy++) {
+                            for (let iz = 0; iz <= steps; iz++) {
+                                // Only surface points of the cube
+                                if (ix > 0 && ix < steps && iy > 0 && iy < steps && iz > 0 && iz < steps) continue;
+                                const px = gx + (ix / steps - 0.5) * g.w;
+                                const py = -1.75 + (iy / steps) * g.h;
+                                const pz = gz + (iz / steps - 0.5) * g.w;
+                                const isRibbon = (ix === 2 || iz === 2);
+                                addPt(px, py, pz, (ix - 2) / 2, (iy - 2) / 2, (iz - 2) / 2, 'gift', isRibbon ? g.rib : g.box);
+                            }
+                        }
+                    }
+                });
+
+                // 8. Bright Glowing 3D Golden Star Topper (y = 1.86)
+                const starY = 1.86;
+                const starArms = [
+                    [0, 1, 0], [0, -0.7, 0],
+                    [1, 0, 0], [-1, 0, 0],
+                    [0, 0, 1], [0, 0, -1],
+                    [0.65, 0.65, 0], [-0.65, 0.65, 0],
+                    [0, 0.65, 0.65], [0, 0.65, -0.65]
+                ];
+                addPt(0, starY, 0, 0, 1, 0, 'star', '#ffffff');
+                starArms.forEach(([dx, dy, dz]) => {
+                    for (let s = 1; s <= 3; s++) {
+                        const d = s * 0.085;
+                        addPt(dx * d, starY + dy * d, dz * d, dx, dy, dz, 'star', s === 1 ? '#fffbeb' : '#fde047');
+                    }
+                });
+            }
+
+            /**
+             * Projects and renders the 3D Christmas Tree onto the ASCII Z-buffer.
+             */
+            function render3DTree(t, buildProgress) {
+                const cosA = Math.cos(rotationY);
+                const sinA = Math.sin(rotationY);
+
+                // Camera / projection parameters scaled to fit canvas cleanly
+                const scaleY = rows * 0.42;
+                const scaleX = scaleY * (cellH / cellW); // aspect ratio correction
+                const camDist = 5.2;
+                const centerX = cols * 0.5;
+                const centerY = rows * 0.53;
+
+                // Reveal threshold from bottom (Y_MIN) to top (Y_MAX)
+                const revealY = Y_MIN + buildProgress * (Y_MAX - Y_MIN + 0.25);
+
+                // Directional light vector
+                const lx = 0.55, ly = 0.65, lz = 0.52;
+                let litCount = 0;
+
+                for (let i = 0; i < treePoints.length; i++) {
+                    const p = treePoints[i];
+                    if (p.y > revealY) continue;
+
+                    // Rotate around Y axis
+                    const rx = p.x * cosA - p.z * sinA;
+                    const rz = p.x * sinA + p.z * cosA;
+                    const ry = p.y;
+
+                    // Perspective projection
+                    const invZ = 1 / (camDist - rz);
+                    const sx = centerX + rx * scaleX * invZ * 2.55;
+                    const sy = centerY - ry * scaleY * invZ * 2.55;
+
+                    // Rotate normal for 3D diffuse shading
+                    const rnx = p.nx * cosA - p.nz * sinA;
+                    const rnz = p.nx * sinA + p.nz * cosA;
+                    const rny = p.ny;
+
+                    let lum = rnx * lx + rny * ly + rnz * lz;
+                    lum = Math.max(0.12, Math.min(1, lum * 0.65 + 0.42));
+
+                    let ch = '#';
+                    let col = p.color;
+
+                    if (p.type === 'light') {
+                        const blink = Math.sin(t * p.extra.speed + p.extra.phase);
+                        if (blink > -0.15) {
+                            litCount++;
+                            ch = blink > 0.55 ? '@' : '*';
+                            col = blink > 0.8 ? '#ffffff' : p.color;
+                        } else {
+                            ch = '.';
+                            col = '#1e293b';
+                        }
+                    } else if (p.type === 'star') {
+                        const pulse = Math.sin(t * 6.0);
+                        ch = pulse > 0 ? '★' : '*';
+                        col = pulse > 0.3 ? '#ffffff' : '#fde047';
+                        litCount++;
+                    } else if (p.type === 'ornament') {
+                        ch = lum > 0.65 ? 'O' : 'o';
+                    } else if (p.type === 'garland') {
+                        ch = '~';
+                    } else if (p.type === 'snow_ground') {
+                        ch = lum > 0.6 ? '.' : ',';
+                    } else if (p.type === 'snow_tip') {
+                        ch = '*';
+                    } else if (p.type === 'gift') {
+                        ch = lum > 0.55 ? '#' : '=';
+                    } else {
+                        // Foliage & trunk use full ASCII density ramp
+                        const rampIdx = Math.min(SHADE_RAMP.length - 1, Math.max(1, Math.floor(lum * SHADE_RAMP.length)));
+                        ch = SHADE_RAMP[rampIdx];
+                    }
+
+                    putCell(sx, sy, ch, col, rz);
+                }
+
+                activeLightsCount = litCount;
+            }
+
+            // =========================================================================
+            // 5. MAIN RENDER LOOP
+            // =========================================================================
+            function renderLoop(now) {
+                const dt = Math.min(0.05, (now - lastFrameTime) / 1000);
+                lastFrameTime = now;
+
+                if (dt > 0) {
+                    fpsSmoothed = fpsSmoothed * 0.92 + (1 / dt) * 0.08;
+                }
+
+                elapsedSec = (now - startTime) / 1000;
+                const buildProgress = Math.min(1, elapsedSec / BUILD_DURATION);
+                rotationY = (rotationY + dt * 0.58) % (Math.PI * 2);
+
+                // Clear ASCII buffers
+                const totalCells = cols * rows;
+                for (let i = 0; i < totalCells; i++) {
+                    charBuf[i] = ' ';
+                    colorBuf[i] = '';
+                    zBuf[i] = -1e9;
+                }
+
+                // 1. Background Layer: Stars, Snow, Santa & Banner
+                renderBackgroundSky(elapsedSec, dt);
+
+                // 2. Foreground Layer: 3D Rotating ASCII Christmas Tree
+                render3DTree(elapsedSec, buildProgress);
+
+                // 3. Paint ASCII Grid to Canvas
+                ctx.fillStyle = '#05070a';
+                ctx.fillRect(0, 0, width, height);
+
+                ctx.font = `600 ${fontSize}px "JetBrains Mono", monospace`;
+                ctx.textBaseline = 'top';
+
+                let lastColor = '';
+                let drawnLetters = 0;
+
+                for (let r = 0; r < rows; r++) {
+                    const py = r * cellH;
+                    const rowOffset = r * cols;
+                    for (let c = 0; c < cols; c++) {
+                        const idx = rowOffset + c;
+                        const ch = charBuf[idx];
+                        if (ch === ' ') continue;
+                        drawnLetters++;
+                        const col = colorBuf[idx];
+                        if (col !== lastColor) {
+                            ctx.fillStyle = col;
+                            lastColor = col;
+                        }
+                        ctx.fillText(ch, c * cellW, py);
+                    }
+                }
+
+                // 4. Update HUD, Status Strip & Live Code Editor
+                hudTimer.textContent = `t ${elapsedSec.toFixed(2)}s`;
+                const deg = ((rotationY * 180) / Math.PI) % 360;
+                statRot.textContent = `${deg.toFixed(2).padStart(6, '0')}°`;
+                statLights.textContent = activeLightsCount;
+                statLetters.textContent = drawnLetters.toLocaleString();
+                statFps.textContent = `running · ${Math.round(fpsSmoothed)} fps`;
+
+                updateCodeEditor(buildProgress);
+
+                requestAnimationFrame(renderLoop);
+            }
+
+            // =========================================================================
+            // 6. OPTIONAL WEB AUDIO API MUSIC BOX ("WE WISH YOU A MERRY CHRISTMAS")
+            // =========================================================================
+            let audioCtx = null;
+            let isMusicPlaying = false;
+            let melodyTimer = null;
+            let noteIdx = 0;
+
+            const NOTES = {
+                G4: 392.00, A4: 440.00, B4: 493.88,
+                C5: 523.25, D5: 587.33, E5: 659.25, F5: 698.46, G5: 783.99
+            };
+
+            const MELODY = [
+                ['G4', 1], ['C5', 1], ['C5', 0.5], ['D5', 0.5], ['C5', 0.5], ['B4', 0.5],
+                ['A4', 1], ['A4', 1], ['A4', 1],
+                ['D5', 1], ['D5', 0.5], ['E5', 0.5], ['D5', 0.5], ['C5', 0.5],
+                ['B4', 1], ['G4', 1], ['G4', 1],
+                ['E5', 1], ['E5', 0.5], ['F5', 0.5], ['E5', 0.5], ['D5', 0.5],
+                ['C5', 1], ['A4', 1], ['G4', 0.5], ['G4', 0.5],
+                ['A4', 1], ['D5', 1], ['B4', 1], ['C5', 2.5]
+            ];
+
+            function playNote(freq, durSec) {
+                if (!audioCtx) return;
+                const now = audioCtx.currentTime;
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(freq, now);
+
+                gain.gain.setValueAtTime(0.0001, now);
+                gain.gain.linearRampToValueAtTime(0.11, now + 0.02);
+                gain.gain.exponentialRampToValueAtTime(0.0008, now + durSec + 0.35);
+
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+
+                osc.start(now);
+                osc.stop(now + durSec + 0.4);
+            }
+
+            function stepMelody() {
+                if (!isMusicPlaying) return;
+                const [n, beats] = MELODY[noteIdx];
+                const ms = beats * 300;
+                if (NOTES[n]) playNote(NOTES[n], ms / 1000);
+                noteIdx = (noteIdx + 1) % MELODY.length;
+                melodyTimer = setTimeout(stepMelody, ms);
+            }
+
+            document.getElementById('btnMusic').addEventListener('click', (e) => {
+                try {
+                    if (!audioCtx) {
+                        const AC = window.AudioContext || window.webkitAudioContext;
+                        audioCtx = new AC();
+                    }
+                    if (audioCtx.state === 'suspended') audioCtx.resume();
+                } catch (_) {
+                    return;
+                }
+                isMusicPlaying = !isMusicPlaying;
+                if (isMusicPlaying) {
+                    noteIdx = 0;
+                    e.currentTarget.textContent = '♪ Music: On';
+                    e.currentTarget.classList.add('border-amber-400/60', 'text-amber-300');
+                    stepMelody();
+                } else {
+                    clearTimeout(melodyTimer);
+                    e.currentTarget.textContent = '♪ Music: Off';
+                    e.currentTarget.classList.remove('border-amber-400/60', 'text-amber-300');
+                }
+            });
+
+            // =========================================================================
+            // 7. CONTROLS & RESPONSIVE RESIZING
+            // =========================================================================
+            function resize() {
+                const rect = viewportEl.getBoundingClientRect();
+                width = Math.max(300, Math.floor(rect.width));
+                height = Math.max(200, Math.floor(rect.height));
+                dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+                canvas.width = Math.floor(width * dpr);
+                canvas.height = Math.floor(height * dpr);
+                ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+                // Responsive monospace font sizing
+                fontSize = width < 520 ? 9 : (width < 900 ? 11 : 12.5);
+                cellW = fontSize * 0.62;
+                cellH = fontSize * 1.08;
+
+                cols = Math.max(48, Math.floor(width / cellW));
+                rows = Math.max(24, Math.floor(height / cellH));
+
+                const total = cols * rows;
+                charBuf = new Array(total);
+                colorBuf = new Array(total);
+                zBuf = new Float32Array(total);
+
+                initSkyEntities();
+            }
+
+            document.getElementById('btnReplay').addEventListener('click', () => {
+                startTime = performance.now();
+                lastTypedChars = -1;
+            });
+
+            document.getElementById('btnToggleCode').addEventListener('click', () => {
+                codePane.classList.toggle('collapsed');
+                setTimeout(resize, 300);
+            });
+
+            window.addEventListener('resize', resize);
+
+            window.onload = function () {
+                buildTreePointCloud();
+                resize();
+                startTime = performance.now();
+                lastFrameTime = startTime;
+                requestAnimationFrame(renderLoop);
+            };
+        })();
+    </script>
+</body>
+</html>
