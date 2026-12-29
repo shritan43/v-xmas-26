@@ -186,7 +186,6 @@
                 p.then(() => {
                     soundHint.classList.add('hidden');
                 }).catch(() => {
-                    // Browser blocked autoplay before first gesture — unlock instantly on first tap/key
                     soundHint.classList.remove('hidden');
                     const unlock = () => {
                         bgMusic.currentTime = 0;
@@ -260,7 +259,7 @@ Merry Christmas and a Happy New Year!
             'tree.lights(1440).twinkle()',
             'tree.baubles(120, { round: true })',
             'gifts.drop(10)',
-            'sky.santa({ reindeer: 4, banner: "VAISHNAVI" }).fly()',
+            'sky.santa({ gold: true, shine: 1.5, banner: "VAISHNAVI" }).fly()',
             'forest.snow(2600).fall()',
             'camera.zoomTo(present["From: Shritan"]) // read me'
         ];
@@ -778,123 +777,192 @@ Merry Christmas and a Happy New Year!
         });
 
         // =========================================================================
-        // 8. SLEEK LUMINOUS SANTA + REINDEER + BANNER (ALWAYS FACES ORBITING CAMERA)
+        // 8. RADIANT METALLIC GOLD SANTA + 4 SHINING REINDEER + CRISP GOLD BANNER
         // =========================================================================
-        function createSleekSantaPlane() {
+        function createGoldenSantaPlane() {
             const c = document.createElement('canvas');
-            c.width = 2400; c.height = 340;
+            c.width = 2400; c.height = 360;
             const g = c.getContext('2d');
 
-            const bx = 50, by = 120, bw = 820, bh = 96;
-            g.shadowColor = 'rgba(255, 215, 110, 0.65)';
-            g.shadowBlur = 20;
-            g.fillStyle = 'rgba(4, 8, 7, 0.88)';
+            // Helper for crisp 4-point gold shine sparkles
+            function drawSparkle(x, y, size) {
+                g.save();
+                g.translate(x, y);
+                g.shadowColor = '#ffd700';
+                g.shadowBlur = 16;
+                g.fillStyle = '#ffffff';
+                g.beginPath();
+                g.moveTo(0, -size); g.quadraticCurveTo(0, 0, size, 0);
+                g.quadraticCurveTo(0, 0, 0, size); g.quadraticCurveTo(0, 0, -size, 0);
+                g.quadraticCurveTo(0, 0, 0, -size);
+                g.fill();
+                g.restore();
+            }
+
+            // 1. Bright Glowing Gold-Framed Banner
+            const bx = 50, by = 130, bw = 830, bh = 98;
+            g.shadowColor = 'rgba(255, 200, 40, 0.85)';
+            g.shadowBlur = 24;
+            g.fillStyle = 'rgba(10, 12, 8, 0.88)';
             g.fillRect(bx, by, bw, bh);
-            g.strokeStyle = '#fde047';
-            g.lineWidth = 3;
+            g.strokeStyle = '#ffd700';
+            g.lineWidth = 4;
             g.strokeRect(bx + 2, by + 2, bw - 4, bh - 4);
             g.shadowBlur = 0;
 
-            g.font = '700 36px "JetBrains Mono", monospace';
+            const textGrad = g.createLinearGradient(0, by, 0, by + bh);
+            textGrad.addColorStop(0, '#fffdf0');
+            textGrad.addColorStop(0.5, '#fde047');
+            textGrad.addColorStop(1, '#f59e0b');
+            g.font = '700 37px "JetBrains Mono", monospace';
             g.textAlign = 'center'; g.textBaseline = 'middle';
-            g.fillStyle = '#fffbeb';
+            g.fillStyle = textGrad;
             g.fillText('✦ MERRY CHRISTMAS VAISHNAVI ✦', bx + bw / 2, by + bh / 2 + 2);
 
-            g.save();
-            g.shadowColor = 'rgba(255, 224, 120, 0.95)';
-            g.shadowBlur = 18;
-            g.fillStyle = '#fef3c7';
-            g.strokeStyle = '#fde047';
+            // 2. Rich Metallic Gold Gradient for Sleigh, Santa & Reindeer
+            const sx = bx + bw + 155, sy = 212;
+            const goldFill = g.createLinearGradient(0, sy - 95, 0, sy + 40);
+            goldFill.addColorStop(0.0, '#fffbe0'); // specular white-gold highlight
+            goldFill.addColorStop(0.32, '#ffd700'); // pure bright gold
+            goldFill.addColorStop(0.72, '#f59e0b'); // warm amber gold
+            goldFill.addColorStop(1.0, '#d97706'); // deep rich gold
 
-            g.lineWidth = 2.5;
+            g.save();
+            g.shadowColor = 'rgba(255, 210, 50, 0.95)';
+            g.shadowBlur = 26;
+            g.fillStyle = goldFill;
+            g.strokeStyle = '#fff5b8';
+
+            // Glowing golden tow line
+            g.lineWidth = 3.5;
             g.beginPath();
             g.moveTo(bx + bw, by + bh / 2);
-            g.quadraticCurveTo(bx + bw + 70, by + bh / 2 + 12, bx + bw + 150, by + bh / 2 + 4);
+            g.quadraticCurveTo(bx + bw + 70, by + bh / 2 + 12, bx + bw + 155, by + bh / 2 + 4);
             g.stroke();
 
-            const sx = bx + bw + 155, sy = 205;
-            g.lineWidth = 4.5;
+            // Curved Gold Runner
+            g.lineWidth = 6;
             g.beginPath();
-            g.moveTo(sx, sy + 28); g.lineTo(sx + 175, sy + 28);
-            g.quadraticCurveTo(sx + 215, sy + 28, sx + 220, sy - 8);
+            g.moveTo(sx, sy + 28); g.lineTo(sx + 178, sy + 28);
+            g.quadraticCurveTo(sx + 218, sy + 28, sx + 224, sy - 8);
             g.stroke();
 
+            // Sculpted Gold Sleigh
+            g.lineWidth = 2.5;
             g.beginPath();
             g.moveTo(sx + 12, sy + 14);
             g.bezierCurveTo(sx - 6, sy - 38, sx + 26, sy - 58, sx + 54, sy - 24);
-            g.lineTo(sx + 130, sy - 18);
-            g.quadraticCurveTo(sx + 175, sy - 38, sx + 185, sy - 4);
-            g.quadraticCurveTo(sx + 172, sy + 16, sx + 145, sy + 16);
+            g.lineTo(sx + 132, sy - 18);
+            g.quadraticCurveTo(sx + 178, sy - 38, sx + 188, sy - 4);
+            g.quadraticCurveTo(sx + 175, sy + 16, sx + 146, sy + 16);
             g.closePath();
             g.fill();
+            g.stroke();
 
-            g.beginPath(); g.ellipse(sx + 58, sy - 32, 24, 28, -0.2, 0, Math.PI * 2); g.fill();
-            g.beginPath(); g.ellipse(sx + 114, sy - 34, 20, 24, 0.1, 0, Math.PI * 2); g.fill();
-            g.beginPath(); g.arc(sx + 118, sy - 64, 12, 0, Math.PI * 2); g.fill();
+            // Santa & Overflowing Sack in Shining Gold
+            g.beginPath(); g.ellipse(sx + 58, sy - 34, 25, 29, -0.2, 0, Math.PI * 2); g.fill(); g.stroke();
+            g.beginPath(); g.ellipse(sx + 115, sy - 35, 21, 25, 0.1, 0, Math.PI * 2); g.fill(); g.stroke();
+            g.beginPath(); g.arc(sx + 119, sy - 66, 13, 0, Math.PI * 2); g.fill();
 
-            g.lineWidth = 2;
-            g.beginPath(); g.moveTo(sx + 132, sy - 36); g.lineTo(sx + 920, sy - 44); g.stroke();
+            // Golden Reins
+            g.lineWidth = 2.8;
+            g.beginPath(); g.moveTo(sx + 134, sy - 36); g.lineTo(sx + 925, sy - 44); g.stroke();
 
+            // 4 Shining Gold Leaping Reindeer
             for (let i = 0; i < 4; i++) {
-                const rx = sx + 320 + i * 180;
+                const rx = sx + 320 + i * 182;
                 const ry = sy - 10 - (i % 2) * 14;
                 g.save();
                 g.translate(rx, ry);
-                g.beginPath(); g.ellipse(0, 0, 34, 12, -0.18, 0, Math.PI * 2); g.fill();
+                g.fillStyle = goldFill;
+                g.strokeStyle = '#fff5b8';
+                g.lineWidth = 2;
+
+                g.beginPath(); g.ellipse(0, 0, 35, 12.5, -0.18, 0, Math.PI * 2); g.fill(); g.stroke();
                 g.beginPath();
                 g.moveTo(20, -6); g.quadraticCurveTo(36, -28, 46, -36);
-                g.lineTo(60, -30); g.lineTo(56, -22); g.lineTo(36, -16); g.lineTo(28, 4);
-                g.closePath(); g.fill();
+                g.lineTo(61, -30); g.lineTo(57, -21); g.lineTo(36, -16); g.lineTo(28, 4);
+                g.closePath(); g.fill(); g.stroke();
 
-                g.lineWidth = 2.5;
+                g.lineWidth = 3;
                 g.beginPath();
-                g.moveTo(42, -35); g.lineTo(36, -60);
-                g.moveTo(40, -48); g.lineTo(50, -56);
+                g.moveTo(42, -35); g.lineTo(36, -62);
+                g.moveTo(40, -49); g.lineTo(52, -58);
                 g.stroke();
 
-                g.lineWidth = 4.5; g.lineCap = 'round';
+                g.lineWidth = 5; g.lineCap = 'round';
+                g.strokeStyle = '#ffd700';
                 g.beginPath();
-                g.moveTo(22, 5); g.lineTo(44, 18); g.lineTo(58, 12);
-                g.moveTo(-24, 6); g.lineTo(-46, 20); g.lineTo(-60, 16);
+                g.moveTo(22, 5); g.lineTo(44, 18); g.lineTo(59, 12);
+                g.moveTo(-24, 6); g.lineTo(-46, 20); g.lineTo(-61, 16);
                 g.stroke();
 
+                // Bright ruby glow on Rudolph's nose
                 if (i === 3) {
                     g.shadowBlur = 0;
-                    const ng = g.createRadialGradient(64, -27, 1, 64, -27, 22);
-                    ng.addColorStop(0, 'rgba(255,45,45,1)');
-                    ng.addColorStop(0.4, 'rgba(255,30,30,0.6)');
+                    const ng = g.createRadialGradient(65, -27, 2, 65, -27, 28);
+                    ng.addColorStop(0, 'rgba(255,60,60,1)');
+                    ng.addColorStop(0.35, 'rgba(255,20,20,0.75)');
                     ng.addColorStop(1, 'rgba(255,0,0,0)');
                     g.fillStyle = ng;
-                    g.beginPath(); g.arc(64, -27, 22, 0, Math.PI * 2); g.fill();
+                    g.beginPath(); g.arc(65, -27, 28, 0, Math.PI * 2); g.fill();
                 }
                 g.restore();
             }
             g.restore();
 
+            // Crisp shining star-glints across the sleigh, antlers & banner
+            drawSparkle(bx + 18, by + 16, 16);
+            drawSparkle(bx + bw - 16, by + bh - 14, 16);
+            drawSparkle(sx + 180, sy - 26, 20);
+            drawSparkle(sx + 48, sy - 64, 14);
+            drawSparkle(sx + 530, sy - 62, 18);
+            drawSparkle(sx + 890, sy - 74, 20);
+
             const tex = new THREE.CanvasTexture(c);
             tex.anisotropy = 4;
             return new THREE.Mesh(
-                new THREE.PlaneGeometry(21.0, 3.0),
-                new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.DoubleSide, depthWrite: false })
+                new THREE.PlaneGeometry(21.5, 3.2),
+                new THREE.MeshBasicMaterial({
+                    map: tex,
+                    transparent: true,
+                    side: THREE.DoubleSide,
+                    depthWrite: false,
+                    fog: false,        // Prevents dark scene fog from turning Santa gray!
+                    toneMapped: false  // Keeps the metallic gold bright and vivid!
+                })
             );
         }
 
-        // Pivot so Santa always flies cleanly across the sky BEHIND the tree during the 360° camera spin
         const santaSkyPivot = new THREE.Group();
         scene.add(santaSkyPivot);
 
-        const santaPlane = createSleekSantaPlane();
+        const santaPlane = createGoldenSantaPlane();
         santaPlane.position.set(-34, 11.2, -9.5);
         santaPlane.visible = false;
         santaSkyPivot.add(santaPlane);
 
-        const DUST_N = 150;
+        // Live pulsing golden shine aura traveling with Santa's sleigh
+        const santaShineAura = new THREE.Sprite(new THREE.SpriteMaterial({
+            map: makeGlowTexture('rgba(255,245,180,0.85)', 'rgba(255,200,40,0.35)', 'rgba(0,0,0,0)'),
+            blending: THREE.AdditiveBlending,
+            transparent: true,
+            depthWrite: false,
+            fog: false,
+            toneMapped: false
+        }));
+        santaShineAura.scale.set(14.0, 5.2, 1);
+        santaShineAura.visible = false;
+        santaSkyPivot.add(santaShineAura);
+
+        const DUST_N = 180;
         const dustPos = new Float32Array(DUST_N * 3);
         for (let i = 0; i < DUST_N; i++) { dustPos[i * 3] = -999; dustPos[i * 3 + 1] = -999; dustPos[i * 3 + 2] = -9.5; }
         const dustGeo = new THREE.BufferGeometry();
         dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
         santaSkyPivot.add(new THREE.Points(dustGeo, new THREE.PointsMaterial({
-            map: softGlowTex, color: 0xfde047, size: 0.42, blending: THREE.AdditiveBlending, transparent: true, opacity: 0.85, depthWrite: false
+            map: softGlowTex, color: 0xffd700, size: 0.52, blending: THREE.AdditiveBlending,
+            transparent: true, opacity: 0.95, depthWrite: false, fog: false, toneMapped: false
         })));
 
         // Falling Snow (2,600 soft flakes)
@@ -971,6 +1039,7 @@ Merry Christmas and a Happy New Year!
             emberMat.opacity = 0;
             santaPlane.position.x = -34;
             santaPlane.visible = false;
+            santaShineAura.visible = false;
             currentLookAt.set(0, 2.4, 0);
             giftPrompt.classList.add('hidden');
             letterModal.classList.add('hidden');
@@ -1062,17 +1131,24 @@ Merry Christmas and a Happy New Year!
                 g.box.visible = p > 0.01;
             }
 
-            // 5. Santa Swift Crossing + Falling Snow (starts at 7.6s)
+            // 5. Golden Shining Santa Crossing + Falling Snow (starts at 7.6s)
             if (elapsed >= 7.6) {
                 santaPlane.visible = true;
+                santaShineAura.visible = true;
                 snowMat.opacity = Math.min(0.82, (elapsed - 7.6) * 0.5);
                 santaPlane.position.x += dt * 8.6;
                 santaPlane.position.y = 11.1 + Math.sin(elapsed * 2.2) * 0.28;
 
-                for (let k = 0; k < 2; k++) {
+                // Keep golden shine aura pulsing right behind the sleigh & reindeer
+                santaShineAura.position.set(santaPlane.position.x + 3.2, santaPlane.position.y, -9.8);
+                const auraPulse = 1.0 + 0.16 * Math.sin(elapsed * 6.5);
+                santaShineAura.scale.set(14.5 * auraPulse, 5.2 * auraPulse, 1);
+                santaShineAura.material.opacity = 0.55 + 0.22 * Math.sin(elapsed * 5.0);
+
+                for (let k = 0; k < 3; k++) {
                     dustIdx = (dustIdx + 1) % DUST_N;
-                    dustPos[dustIdx * 3] = santaPlane.position.x - 10.2 + (Math.random() - 0.5) * 1.0;
-                    dustPos[dustIdx * 3 + 1] = santaPlane.position.y + (Math.random() - 0.5) * 1.1;
+                    dustPos[dustIdx * 3] = santaPlane.position.x - 10.2 + (Math.random() - 0.5) * 1.4;
+                    dustPos[dustIdx * 3 + 1] = santaPlane.position.y + (Math.random() - 0.5) * 1.3;
                     dustPos[dustIdx * 3 + 2] = -9.5 + (Math.random() - 0.5) * 0.6;
                 }
                 for (let i = 0; i < DUST_N; i++) dustPos[i * 3 + 1] -= dt * 0.55;
@@ -1096,7 +1172,6 @@ Merry Christmas and a Happy New Year!
             }
             snowGeo.attributes.position.needsUpdate = true;
 
-            // Update HUD phase & synced live code typing
             if (!zoomMode) {
                 if (elapsed < 1.2) { hudPhase.textContent = '● TRUNK'; statStageText.textContent = 'trunk'; }
                 else if (elapsed < 5.0) { hudPhase.textContent = '● BRANCHES'; statStageText.textContent = 'writing words'; }
@@ -1132,9 +1207,8 @@ Merry Christmas and a Happy New Year!
                 emberMat.opacity = Math.max(0, emberMat.opacity - dt * 2.5);
             }
 
-            // FULL 360° CAMERA ORBIT (MATCHING REEL) -> SMOOTH SWEEP TO HERO PRESENT
+            // FULL 360° CAMERA ORBIT -> SMOOTH SWEEP TO HERO PRESENT
             if (zoomMode) {
-                // Smoothly swing around the outside to angle 0 (front of hero gift) so camera never clips through the tree
                 const normAngle = Math.atan2(Math.sin(orbitAngle), Math.cos(orbitAngle));
                 orbitAngle = normAngle * Math.max(0, 1 - dt * 3.0);
                 camRadius += (7.6 - camRadius) * Math.min(1, dt * 2.6);
@@ -1142,14 +1216,12 @@ Merry Christmas and a Happy New Year!
                 camera.position.set(Math.sin(orbitAngle) * camRadius, camHeight, Math.cos(orbitAngle) * camRadius);
                 currentLookAt.lerp(new THREE.Vector3(0, 0.8, 4.5), Math.min(1, dt * 3.0));
             } else if (elapsed < 2.2) {
-                // Intimate close-up orbiting the glowing word branches (00:01-00:02 in reel)
                 orbitAngle += dt * 0.42;
                 camRadius += (5.4 - camRadius) * Math.min(1, dt * 2.0);
                 camHeight += (2.8 - camHeight) * Math.min(1, dt * 2.0);
                 camera.position.set(Math.sin(orbitAngle) * camRadius, camHeight, Math.cos(orbitAngle) * camRadius);
                 currentLookAt.lerp(new THREE.Vector3(0, 2.6, 0), Math.min(1, dt * 2.5));
             } else {
-                // Full smooth 360° orbit around the entire Christmas tree & presents!
                 orbitAngle += dt * 0.52;
                 camRadius += (17.5 - camRadius) * Math.min(1, dt * 1.4);
                 camHeight += (5.6 - camHeight) * Math.min(1, dt * 1.4);
@@ -1158,7 +1230,6 @@ Merry Christmas and a Happy New Year!
             }
             camera.lookAt(currentLookAt);
 
-            // Keep Santa's sky track aligned behind the tree from the camera's current orbit angle
             santaSkyPivot.rotation.y = orbitAngle;
 
             renderer.render(scene, camera);
