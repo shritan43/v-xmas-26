@@ -68,6 +68,13 @@
             <div class="text-slate-400">lights <span id="hudLights" class="text-slate-200 tabular-nums">0</span></div>
         </div>
 
+        <!-- Subtle Auto-Hiding Sound Hint (only appears if browser blocks autoplay) -->
+        <div id="soundHint" class="hidden pointer-events-none absolute top-14 inset-x-0 z-20 flex justify-center">
+            <div class="px-3.5 py-1 rounded-full bg-black/70 border border-amber-400/40 text-amber-200 text-[11px] backdrop-blur-md animate-pulse">
+                ♪ Tap anywhere for music
+            </div>
+        </div>
+
         <!-- Zoomed Present Action Prompt -->
         <div id="giftPrompt" class="hidden absolute inset-x-0 bottom-6 z-20 flex justify-center px-4">
             <div class="modal-pop flex flex-col items-center gap-2 rounded-2xl border border-amber-400/45 bg-[#060908]/90 backdrop-blur-xl px-6 py-4 text-center shadow-[0_0_55px_rgba(251,191,36,0.28)]">
@@ -114,7 +121,7 @@
         </div>
     </main>
 
-    <!-- 2. REEL-STYLE STATUS & CONTROLS STRIP -->
+    <!-- 2. REEL-STYLE STATUS & CONTROLS STRIP (NO MUSIC TOGGLE) -->
     <section class="shrink-0 w-full bg-[#070a09] border-y border-slate-800/80 px-3 sm:px-5 py-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px] sm:text-xs z-20">
         <div class="flex items-center gap-2.5 text-slate-400">
             <span class="inline-flex items-center gap-1.5 text-emerald-400 font-medium">
@@ -137,14 +144,10 @@
                 class="px-2.5 py-1 rounded bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-slate-700 cursor-pointer active:scale-95">
                 &lt;/&gt; Code
             </button>
-            <button id="btnMusic" type="button"
-                class="px-2.5 py-1 rounded bg-slate-800/90 hover:bg-slate-700 text-amber-200 border border-slate-700 cursor-pointer active:scale-95">
-                ♪ Music: Off
-            </button>
         </div>
     </section>
 
-    <!-- 3. COLLAPSIBLE LIVE CODE EDITOR (MATCHES REEL) -->
+    <!-- 3. COLLAPSIBLE LIVE CODE EDITOR -->
     <section id="codePane" class="shrink-0 w-full h-[18vh] min-h-[115px] max-h-[175px] bg-[#040605] flex flex-col z-20">
         <div class="shrink-0 flex items-center justify-between px-3 sm:px-5 py-1 bg-[#080c0a] border-b border-slate-800/70 text-[10px] sm:text-[11px] text-slate-400">
             <div class="flex items-center gap-2">
@@ -162,48 +165,46 @@
         </div>
     </section>
 
-    <!-- Custom MP3 Audio (starts from 0:00) -->
-    <audio id="bgMusic" src="music.mp3" loop preload="auto"></audio>
+    <!-- Custom MP3 Audio (autoplays from 0:00, no toggle) -->
+    <audio id="bgMusic" src="music.mp3" autoplay loop playsinline preload="auto"></audio>
 
     <script>
     (function () {
         'use strict';
 
         // =========================================================================
-        // 1. AUDIO (music.mp3 from 0:00, zero synth overlap)
+        // 1. AUTOMATIC MUSIC PLAYBACK FROM 0:00 (NO TOGGLE BUTTON)
         // =========================================================================
         const bgMusic = document.getElementById('bgMusic');
-        const btnMusic = document.getElementById('btnMusic');
-        let hasAudioStarted = false;
+        const soundHint = document.getElementById('soundHint');
         bgMusic.volume = 0.85;
 
-        function updateMusicBtn() {
-            if (!bgMusic.paused) {
-                btnMusic.textContent = '♪ Music: On';
-                btnMusic.classList.add('border-amber-400/60', 'text-amber-300');
-            } else {
-                btnMusic.textContent = '♪ Music: Off';
-                btnMusic.classList.remove('border-amber-400/60', 'text-amber-300');
+        function tryAutoplay() {
+            bgMusic.currentTime = 0;
+            const p = bgMusic.play();
+            if (p !== undefined) {
+                p.then(() => {
+                    soundHint.classList.add('hidden');
+                }).catch(() => {
+                    // Browser blocked autoplay before first gesture — unlock instantly on first tap/key
+                    soundHint.classList.remove('hidden');
+                    const unlock = () => {
+                        bgMusic.currentTime = 0;
+                        bgMusic.play().then(() => {
+                            soundHint.classList.add('hidden');
+                        }).catch(() => {});
+                        window.removeEventListener('pointerdown', unlock);
+                        window.removeEventListener('keydown', unlock);
+                    };
+                    window.addEventListener('pointerdown', unlock, { once: true });
+                    window.addEventListener('keydown', unlock, { once: true });
+                });
             }
         }
-        function playMusic() {
-            if (!hasAudioStarted) {
-                try { bgMusic.currentTime = 0; } catch (_) {}
-                hasAudioStarted = true;
-            }
-            bgMusic.play().then(updateMusicBtn).catch(() => {});
-        }
-        btnMusic.addEventListener('click', (e) => {
-            e.stopPropagation();
-            if (bgMusic.paused) playMusic();
-            else { bgMusic.pause(); updateMusicBtn(); }
-        });
-        document.addEventListener('click', function autoStart() {
-            if (bgMusic.paused) playMusic();
-        }, { once: true });
+        tryAutoplay();
 
         // =========================================================================
-        // 2. YOUR FINALIZED TANGLISH LETTER
+        // 2. FINALIZED TANGLISH LETTER
         // =========================================================================
         const LETTER_TEXT =
 `Hey Vaishnavi,
@@ -303,7 +304,6 @@ Merry Christmas and a Happy New Year!
         scene.background = new THREE.Color(0x020403);
         scene.fog = new THREE.FogExp2(0x020403, 0.022);
 
-        // Procedural warm-lights night environment map so baubles & gold ribbons look like real glass/metal
         function createNightEnvMap() {
             const c = document.createElement('canvas');
             c.width = 256; c.height = 128;
@@ -366,7 +366,6 @@ Merry Christmas and a Happy New Year!
         }
         const softGlowTex = makeGlowTexture('rgba(255,255,255,1)', 'rgba(255,220,130,0.45)', 'rgba(0,0,0,0)');
 
-        // Dark reflective floor with warm golden pool under tree (zero white slab!)
         const groundUniforms = { uGlow: { value: 0.0 } };
         const ground = new THREE.Mesh(
             new THREE.CircleGeometry(30, 72),
@@ -399,7 +398,6 @@ Merry Christmas and a Happy New Year!
         ground.rotation.x = -Math.PI / 2;
         scene.add(ground);
 
-        // Starry Night Sky
         const starBgPos = new Float32Array(1500 * 3);
         for (let i = 0; i < 1500; i++) {
             const r = 48 + Math.random() * 60;
@@ -414,7 +412,7 @@ Merry Christmas and a Happy New Year!
         scene.add(new THREE.Points(starBgGeo, new THREE.PointsMaterial({ color: 0xe2e8f0, size: 0.24, transparent: true, opacity: 0.8 })));
 
         // =========================================================================
-        // 5. 5,200 PURE-WORD & SYMBOL 3D TREE (ZERO SOLID CONES!)
+        // 5. 5,200 PURE-WORD & SYMBOL 3D TREE
         // =========================================================================
         const treeGroup = new THREE.Group();
         scene.add(treeGroup);
@@ -480,7 +478,6 @@ Merry Christmas and a Happy New Year!
             let cx, cy, cz, w, h, color, rev;
 
             if (i < TRUNK_WORDS) {
-                // Trunk built purely out of brown words
                 const f = i / TRUNK_WORDS;
                 const y = 0.1 + f * 2.4;
                 const a = i * 2.39996;
@@ -492,7 +489,6 @@ Merry Christmas and a Happy New Year!
                 color = barkCols[i % barkCols.length];
                 rev = f * 0.14;
             } else {
-                // Dense drooping radial pine boughs & twigs made purely of words
                 const bi = i - TRUNK_WORDS;
                 const bn = TOTAL_WORDS - TRUNK_WORDS;
                 const frac = Math.pow(bi / bn, 0.84);
@@ -500,7 +496,6 @@ Merry Christmas and a Happy New Year!
                 const tierWave = 1.0 + 0.15 * Math.sin(frac * Math.PI * 18.0);
                 const maxR = (1.0 - frac * 0.96) * 5.2 * tierWave;
 
-                // Radiating branch spokes (11-14 boughs per whorl) + needle twigs
                 const spokeAngle = (bi * 2.39996) + (Math.random() - 0.5) * 0.18;
                 const radialFrac = 0.12 + 0.88 * Math.pow(Math.random(), 0.62);
                 const r = maxR * radialFrac;
@@ -510,7 +505,6 @@ Merry Christmas and a Happy New Year!
                 cy = yBase + droop;
                 cz = Math.sin(spokeAngle) * r;
 
-                // Half align radially outward along boughs (like the reel's 00:01-00:03), half tangentially as needles
                 const isRadialSpoke = (bi % 2 === 0);
                 const dirAngle = isRadialSpoke ? spokeAngle : (spokeAngle + Math.PI * 0.5 + (Math.random() - 0.5) * 0.5);
                 const droopSlope = isRadialSpoke ? -0.22 * radialFrac : (Math.random() - 0.5) * 0.15;
@@ -608,7 +602,6 @@ Merry Christmas and a Happy New Year!
         starGroup.add(starHalo);
         treeGroup.add(starGroup);
 
-        // 1,440 Warm Golden & Festive Twinkling Fairy Lights (like 00:07-00:10 in reel)
         const LIGHT_COUNT = 1440;
         const lPos = new Float32Array(LIGHT_COUNT * 3);
         const lCol = new Float32Array(LIGHT_COUNT * 3);
@@ -668,7 +661,6 @@ Merry Christmas and a Happy New Year!
             blending: THREE.AdditiveBlending, transparent: true, depthWrite: false
         })));
 
-        // 120 Glossy Reflective Glass Baubles (like 00:12 in reel)
         const baubleColors = [0xdc2626, 0xfbbf24, 0x38bdf8, 0xe2e8f0, 0xc084fc, 0x10b981];
         const baubleGeo = new THREE.SphereGeometry(0.22, 24, 24);
         const baubles = [];
@@ -692,7 +684,7 @@ Merry Christmas and a Happy New Year!
         }
 
         // =========================================================================
-        // 7. 10 REALISTIC VELVET & GOLD PRESENTS (DROP IN ON CUE)
+        // 7. 10 REALISTIC VELVET & GOLD PRESENTS
         // =========================================================================
         const giftsGroup = new THREE.Group();
         scene.add(giftsGroup);
@@ -786,14 +778,13 @@ Merry Christmas and a Happy New Year!
         });
 
         // =========================================================================
-        // 8. SLEEK LUMINOUS GOLD-SILHOUETTE SANTA + 4 REINDEER + CRISP BANNER
+        // 8. SLEEK LUMINOUS SANTA + REINDEER + BANNER (ALWAYS FACES ORBITING CAMERA)
         // =========================================================================
         function createSleekSantaPlane() {
             const c = document.createElement('canvas');
             c.width = 2400; c.height = 340;
             const g = c.getContext('2d');
 
-            // Sleek Dark-Glass & Gold Banner
             const bx = 50, by = 120, bw = 820, bh = 96;
             g.shadowColor = 'rgba(255, 215, 110, 0.65)';
             g.shadowBlur = 20;
@@ -809,14 +800,12 @@ Merry Christmas and a Happy New Year!
             g.fillStyle = '#fffbeb';
             g.fillText('✦ MERRY CHRISTMAS VAISHNAVI ✦', bx + bw / 2, by + bh / 2 + 2);
 
-            // Luminous Golden-White Silhouette Sleigh + 4 Graceful Reindeer (NO cartoon colors!)
             g.save();
             g.shadowColor = 'rgba(255, 224, 120, 0.95)';
             g.shadowBlur = 18;
             g.fillStyle = '#fef3c7';
             g.strokeStyle = '#fde047';
 
-            // Tow line
             g.lineWidth = 2.5;
             g.beginPath();
             g.moveTo(bx + bw, by + bh / 2);
@@ -824,14 +813,12 @@ Merry Christmas and a Happy New Year!
             g.stroke();
 
             const sx = bx + bw + 155, sy = 205;
-            // Curved Runner
             g.lineWidth = 4.5;
             g.beginPath();
             g.moveTo(sx, sy + 28); g.lineTo(sx + 175, sy + 28);
             g.quadraticCurveTo(sx + 215, sy + 28, sx + 220, sy - 8);
             g.stroke();
 
-            // Sleigh Silhouette
             g.beginPath();
             g.moveTo(sx + 12, sy + 14);
             g.bezierCurveTo(sx - 6, sy - 38, sx + 26, sy - 58, sx + 54, sy - 24);
@@ -841,16 +828,13 @@ Merry Christmas and a Happy New Year!
             g.closePath();
             g.fill();
 
-            // Santa & Sack Silhouette
             g.beginPath(); g.ellipse(sx + 58, sy - 32, 24, 28, -0.2, 0, Math.PI * 2); g.fill();
             g.beginPath(); g.ellipse(sx + 114, sy - 34, 20, 24, 0.1, 0, Math.PI * 2); g.fill();
             g.beginPath(); g.arc(sx + 118, sy - 64, 12, 0, Math.PI * 2); g.fill();
 
-            // Reins
             g.lineWidth = 2;
             g.beginPath(); g.moveTo(sx + 132, sy - 36); g.lineTo(sx + 920, sy - 44); g.stroke();
 
-            // 4 Sleek Leaping Reindeer Silhouettes
             for (let i = 0; i < 4; i++) {
                 const rx = sx + 320 + i * 180;
                 const ry = sy - 10 - (i % 2) * 14;
@@ -874,7 +858,6 @@ Merry Christmas and a Happy New Year!
                 g.moveTo(-24, 6); g.lineTo(-46, 20); g.lineTo(-60, 16);
                 g.stroke();
 
-                // Tiny ruby Rudolph nose glow
                 if (i === 3) {
                     g.shadowBlur = 0;
                     const ng = g.createRadialGradient(64, -27, 1, 64, -27, 22);
@@ -896,18 +879,21 @@ Merry Christmas and a Happy New Year!
             );
         }
 
+        // Pivot so Santa always flies cleanly across the sky BEHIND the tree during the 360° camera spin
+        const santaSkyPivot = new THREE.Group();
+        scene.add(santaSkyPivot);
+
         const santaPlane = createSleekSantaPlane();
         santaPlane.position.set(-34, 11.2, -9.5);
         santaPlane.visible = false;
-        scene.add(santaPlane);
+        santaSkyPivot.add(santaPlane);
 
-        // Sparkling Stardust Trail Behind Santa
         const DUST_N = 150;
         const dustPos = new Float32Array(DUST_N * 3);
         for (let i = 0; i < DUST_N; i++) { dustPos[i * 3] = -999; dustPos[i * 3 + 1] = -999; dustPos[i * 3 + 2] = -9.5; }
         const dustGeo = new THREE.BufferGeometry();
         dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
-        scene.add(new THREE.Points(dustGeo, new THREE.PointsMaterial({
+        santaSkyPivot.add(new THREE.Points(dustGeo, new THREE.PointsMaterial({
             map: softGlowTex, color: 0xfde047, size: 0.42, blending: THREE.AdditiveBlending, transparent: true, opacity: 0.85, depthWrite: false
         })));
 
@@ -942,14 +928,16 @@ Merry Christmas and a Happy New Year!
         scene.add(new THREE.Points(emberGeo, emberMat));
 
         // =========================================================================
-        // 9. STAGED REEL TIMELINE: CLOSE-UP WORDS -> PULL BACK -> LIGHTS -> SANTA -> ZOOM GIFT
+        // 9. ANIMATION LOOP: CLOSE-UP WORDS -> FULL 360° CAMERA SPIN -> ZOOM GIFT
         // =========================================================================
         let startTime = performance.now();
         let zoomMode = false;
         let lidOpen = false;
         let lidAngle = 0;
         let santaFinishedOnce = false;
-        let orbitAngle = 0;
+        let orbitAngle = 0.35;
+        let camRadius = 5.2;
+        let camHeight = 2.6;
         let dustIdx = 0;
 
         function triggerGiftZoom() {
@@ -974,14 +962,15 @@ Merry Christmas and a Happy New Year!
             lidOpen = false;
             lidAngle = 0;
             santaFinishedOnce = false;
-            orbitAngle = 0;
+            orbitAngle = 0.35;
+            camRadius = 5.2;
+            camHeight = 2.6;
             heroGift.userData.lid.rotation.x = 0;
             heroGift.userData.beam.material.opacity = 0;
             giftInteriorLight.intensity = 0;
             emberMat.opacity = 0;
             santaPlane.position.x = -34;
             santaPlane.visible = false;
-            camera.position.set(1.6, 2.5, 4.6);
             currentLookAt.set(0, 2.4, 0);
             giftPrompt.classList.add('hidden');
             letterModal.classList.add('hidden');
@@ -991,7 +980,7 @@ Merry Christmas and a Happy New Year!
 
         document.getElementById('btnOpenGift').addEventListener('click', (e) => {
             e.stopPropagation();
-            if (bgMusic.paused) playMusic();
+            if (bgMusic.paused) bgMusic.play().catch(() => {});
             lidOpen = true;
             resetEmbers();
             emberMat.opacity = 0.95;
@@ -1004,8 +993,8 @@ Merry Christmas and a Happy New Year!
             e.stopPropagation();
             letterModal.classList.add('hidden');
             zoomMode = false; lidOpen = false;
-            hudPhase.textContent = '● LIVE';
-            statStageText.textContent = 'complete';
+            hudPhase.textContent = '● ORBIT';
+            statStageText.textContent = 'orbiting';
         });
         document.getElementById('btnReplay').addEventListener('click', (e) => { e.stopPropagation(); resetScene(); });
         document.getElementById('btnToggleCode').addEventListener('click', (e) => {
@@ -1073,11 +1062,11 @@ Merry Christmas and a Happy New Year!
                 g.box.visible = p > 0.01;
             }
 
-            // 5. Santa Swift Crossing + Falling Snow (starts at 7.6s, crosses in ~7.5s!)
+            // 5. Santa Swift Crossing + Falling Snow (starts at 7.6s)
             if (elapsed >= 7.6) {
                 santaPlane.visible = true;
                 snowMat.opacity = Math.min(0.82, (elapsed - 7.6) * 0.5);
-                santaPlane.position.x += dt * 8.6; // Brisk, smooth crossing!
+                santaPlane.position.x += dt * 8.6;
                 santaPlane.position.y = 11.1 + Math.sin(elapsed * 2.2) * 0.28;
 
                 for (let k = 0; k < 2; k++) {
@@ -1114,12 +1103,9 @@ Merry Christmas and a Happy New Year!
                 else if (elapsed < 6.0) { hudPhase.textContent = '● LIGHTS'; statStageText.textContent = 'lights'; }
                 else if (elapsed < 7.0) { hudPhase.textContent = '● BAUBLES'; statStageText.textContent = 'baubles'; }
                 else if (elapsed < 7.8) { hudPhase.textContent = '● GIFTS'; statStageText.textContent = 'gifts'; }
-                else { hudPhase.textContent = '● SANTA + SNOW'; statStageText.textContent = 'santa'; }
+                else { hudPhase.textContent = '● SANTA + SNOW'; statStageText.textContent = 'orbiting 360°'; }
             }
             updateCode(Math.min(1, elapsed / 11.0));
-
-            // Slow tree rotation
-            treeGroup.rotation.y += dt * 0.25;
 
             // Animate hero gift lid & magic golden burst
             const targetLid = lidOpen ? -Math.PI * 0.65 : 0;
@@ -1146,21 +1132,34 @@ Merry Christmas and a Happy New Year!
                 emberMat.opacity = Math.max(0, emberMat.opacity - dt * 2.5);
             }
 
-            // Reel-Matched Camera Choreography: Close-Up Words -> Smooth Pull Back -> Orbit -> Zoom to Gift
+            // FULL 360° CAMERA ORBIT (MATCHING REEL) -> SMOOTH SWEEP TO HERO PRESENT
             if (zoomMode) {
-                camera.position.lerp(new THREE.Vector3(0, 1.85, 7.6), Math.min(1, dt * 2.8));
+                // Smoothly swing around the outside to angle 0 (front of hero gift) so camera never clips through the tree
+                const normAngle = Math.atan2(Math.sin(orbitAngle), Math.cos(orbitAngle));
+                orbitAngle = normAngle * Math.max(0, 1 - dt * 3.0);
+                camRadius += (7.6 - camRadius) * Math.min(1, dt * 2.6);
+                camHeight += (1.85 - camHeight) * Math.min(1, dt * 2.6);
+                camera.position.set(Math.sin(orbitAngle) * camRadius, camHeight, Math.cos(orbitAngle) * camRadius);
                 currentLookAt.lerp(new THREE.Vector3(0, 0.8, 4.5), Math.min(1, dt * 3.0));
             } else if (elapsed < 2.2) {
-                // Intimate close-up on the glowing word branches (like 00:01-00:02 in reel)
-                camera.position.lerp(new THREE.Vector3(2.2, 2.8, 5.2), Math.min(1, dt * 1.8));
-                currentLookAt.lerp(new THREE.Vector3(0, 2.6, 0), Math.min(1, dt * 2.2));
+                // Intimate close-up orbiting the glowing word branches (00:01-00:02 in reel)
+                orbitAngle += dt * 0.42;
+                camRadius += (5.4 - camRadius) * Math.min(1, dt * 2.0);
+                camHeight += (2.8 - camHeight) * Math.min(1, dt * 2.0);
+                camera.position.set(Math.sin(orbitAngle) * camRadius, camHeight, Math.cos(orbitAngle) * camRadius);
+                currentLookAt.lerp(new THREE.Vector3(0, 2.6, 0), Math.min(1, dt * 2.5));
             } else {
-                // Pull back smoothly to full towering tree & gentle orbit
-                orbitAngle += dt * 0.14;
-                camera.position.lerp(new THREE.Vector3(Math.sin(orbitAngle) * 2.6, 5.6, 17.5), Math.min(1, dt * 1.4));
-                currentLookAt.lerp(new THREE.Vector3(0, 5.4, 0), Math.min(1, dt * 1.8));
+                // Full smooth 360° orbit around the entire Christmas tree & presents!
+                orbitAngle += dt * 0.52;
+                camRadius += (17.5 - camRadius) * Math.min(1, dt * 1.4);
+                camHeight += (5.6 - camHeight) * Math.min(1, dt * 1.4);
+                camera.position.set(Math.sin(orbitAngle) * camRadius, camHeight, Math.cos(orbitAngle) * camRadius);
+                currentLookAt.lerp(new THREE.Vector3(0, 5.4, 0), Math.min(1, dt * 2.0));
             }
             camera.lookAt(currentLookAt);
+
+            // Keep Santa's sky track aligned behind the tree from the camera's current orbit angle
+            santaSkyPivot.rotation.y = orbitAngle;
 
             renderer.render(scene, camera);
         }
